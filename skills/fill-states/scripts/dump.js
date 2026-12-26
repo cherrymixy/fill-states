@@ -1,6 +1,6 @@
 // 읽기 전용. 지금 Figma에 있는 화면 값을 압축해 돌려준다. 결과가 길어 파일로 저장되고, build.mjs가 그 파일을 읽는다.
 const IDS = ["화면 ID"];
-const K = "type opacity layoutMode layoutPositioning layoutSizingHorizontal layoutSizingVertical itemSpacing counterAxisSpacing layoutWrap primaryAxisAlignItems counterAxisAlignItems paddingTop paddingRight paddingBottom paddingLeft cornerRadius clipsContent textAutoResize textAlignHorizontal".split(" ");
+const K = "type opacity layoutMode layoutPositioning layoutSizingHorizontal layoutSizingVertical itemSpacing counterAxisSpacing layoutWrap primaryAxisAlignItems counterAxisAlignItems paddingTop paddingRight paddingBottom paddingLeft cornerRadius clipsContent minWidth maxWidth minHeight maxHeight textAutoResize textAlignHorizontal".split(" ");
 const LINE = "strokesIncludedInLayout strokeAlign strokeCap strokeJoin dashPattern strokeWeight".split(" "), SIDES = ["Top", "Right", "Bottom", "Left"].map(k => `stroke${k}Weight`), CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"].map(k => k + "Radius");
 const VEC = ["VECTOR", "BOOLEAN_OPERATION", "STAR", "POLYGON", "LINE"], skip = { layoutSizingHorizontal: "FIXED", layoutSizingVertical: "FIXED", primaryAxisAlignItems: "MIN", counterAxisAlignItems: "MIN", textAlignHorizontal: "LEFT", strokeCap: "NONE", strokeJoin: "MITER", layoutMode: "NONE", layoutPositioning: "AUTO", opacity: 1, layoutWrap: "NO_WRAP" };
 const hex = (c, o = 1) => [c.r, c.g, c.b, (c.a ?? 1) * o].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -8,6 +8,8 @@ const hex = (c, o = 1) => [c.r, c.g, c.b, (c.a ?? 1) * o].map(v => Math.round(v 
 const paints = p => Array.isArray(p) ? p.filter(q => q.visible !== false).map(q => q.type === "SOLID" ? hex(q.color, q.opacity) : { t: q.type, s: q.gradientStops && q.gradientStops.map(s => [s.position, hex(s.color, q.opacity)]), m: q.gradientTransform && q.gradientTransform.map(r => r.map(v => v.toFixed(4))) }) : [];
 const pool = new Map(), num = (k, v) => typeof v === "number" ? Math.round(v * 100) / 100 : v;
 const put = o => { const s = JSON.stringify(o, num); if (!pool.has(s)) pool.set(s, pool.size); return pool.get(s); };
+// 도넛 조각처럼 일부만 그린 원도 그림으로 받는다
+const vec = n => VEC.includes(n.type) || (n.type === "ELLIPSE" && (n.arcData.innerRadius > 0 || Math.abs(n.arcData.endingAngle - n.arcData.startingAngle) < 6.28));
 const one = (n, p, ids) => {
   ids.push(n.id[0] === "I" ? "" : n.id);
   const box = { w: n.width, h: n.height }, o = {}; // o는 같은 모양끼리 함께 쓰는 값
@@ -21,9 +23,9 @@ const one = (n, p, ids) => {
   for (const k of ["fills", "strokes"]) { const v = paints(n[k]); if (v.length) o[k] = v; }
   if (o.strokes) { copy(LINE); if (typeof n.strokeWeight === "symbol") copy(SIDES); }
   const fx = (n.effects || []).filter(e => e.visible); if (fx.length) o.effects = fx.map(e => ({ type: e.type, color: e.color && hex(e.color), offset: e.offset, radius: e.radius, spread: e.spread }));
-  if (!VEC.includes(n.type)) box.n = n.name;
+  if (!vec(n)) box.n = n.name;
   if (n.type === "TEXT") box.seg = n.getStyledTextSegments(["fontName", "fontSize", "fontWeight", "letterSpacing", "fills", "textDecoration"]).map(s => [s.characters, put({ f: s.fontName, z: s.fontSize, w: s.fontWeight, l: s.letterSpacing.value ? s.letterSpacing : undefined, p: paints(s.fills)[0], d: s.textDecoration === "NONE" ? undefined : s.textDecoration })]);
-  if (VEC.includes(n.type)) box.path = (o.strokes && n.vectorPaths ? n.vectorPaths : n.fillGeometry).map(g => [g.data.replace(/-?\d+\.\d+/g, x => +(+x).toFixed(2)), g.windingRule === "EVENODD" ? 1 : 0]);
+  if (vec(n)) box.path = (o.strokes && n.vectorPaths ? n.vectorPaths : n.fillGeometry).map(g => [g.data.replace(/-?\d+\.\d+/g, x => +(+x).toFixed(2)), g.windingRule === "EVENODD" ? 1 : 0]);
   else if ("children" in n) box.kids = n.children.filter(c => c.visible).map(c => one(c, n, ids));
   box.o = put(o);
   return put(box);

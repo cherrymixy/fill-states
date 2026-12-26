@@ -97,8 +97,8 @@ try {
       if (o.skeleton) {
         const all = o.skeleton.map(id => orig.get(id)), kinds = {};
         // 같은 모양의 줄끼리 같은 칸의 막대 길이를 가운데 값으로 맞춘다
-        for (const r of all.flatMap(a => [a, ...("children" in a ? a.children : [])])) if (texts(r).length) (kinds[Math.round(r.height) + ":" + texts(r).length] ??= []).push(texts(r));
-        for (const k of Object.values(kinds)) if (k.length > 1) k[0].forEach((_, c) => { const ws = k.map(r => inkW(r[c])).sort((x, y) => x - y); k.forEach(r => even.set(r[c].id, Math.round(ws[ws.length >> 1]))); });
+        for (const r of all.flatMap(a => [a, ...("children" in a ? a.children : [])])) if (texts(r).length) (kinds[[Math.round(r.height), texts(r).length, r.type === "TEXT" ? Math.round(r.absoluteTransform[0][2]) : ""]] ??= []).push(texts(r));
+        for (const k of Object.values(kinds)) if (k.length > 1) k[0].forEach((_, c) => { const ws = k.map(r => inkW(r[c])).sort((x, y) => x - y); k.forEach(r => even.has(r[c].id) || even.set(r[c].id, Math.round(ws[ws.length >> 1]))); });
         for (const a of all) bones(a, free(a.id));
       }
       for (const id of o.hide || []) get(id).opacity = 0;
@@ -134,8 +134,8 @@ try {
         if (id === o.dim) { n.x = n.y = 0; n.resize(copy.width, copy.height); } else { n.x = (copy.width - n.width) / 2; n.y = a.y; tall.push([n, a.height]); }
       }
     }
-    // 창의 높이가 달라지면 가운데 자리를 지킨다
-    for (const [n, h] of tall) if (!n.removed && Math.abs(n.height - h) > 0.5 && n.height < copy.height - 80) n.y = Math.max(40, n.y - (n.height - h) / 2);
+    // 가운데 뜬 창은 높이가 달라져도 가운데를 지킨다. 위에 붙어 열리는 것은 그대로 둔다
+    for (const [n, h] of tall) if (!n.removed && Math.abs(n.height - h) > 0.5 && n.height < copy.height - 80 && Math.abs(n.x + n.width / 2 - copy.width / 2) < 2) n.y = Math.max(40, n.y - (n.height - h) / 2);
     if (copy.height < src.height) { copy.layoutSizingVertical = "FIXED"; copy.resize(copy.width, src.height); }
   }
   const w0 = Math.max(...frames.map(f => f.width)), h0 = Math.max(...frames.map(f => f.height));

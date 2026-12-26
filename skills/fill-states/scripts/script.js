@@ -17,7 +17,7 @@ const press = (a, to) => {
 const show = () => {
   const id = decodeURIComponent(location.hash.slice(1)) || ENTER, i = Math.max(0, SCREENS.findIndex(s => s.id === id)), focus = document.activeElement?.dataset?.field;
   now = SCREENS[i]; clearTimeout(timer);
-  for (const e of $("[data-s]")) e.hidden = !e.dataset.s.split(" ").includes(String(i));
+  for (const e of $("[data-s]")) e.toggleAttribute("hidden", !e.dataset.s.split(" ").includes(String(i))); // 그림(svg)에는 e.hidden이 듣지 않는다
   main.hidden = false;
   if (!i) for (const k in typed) delete typed[k];
   for (const f of fields()) { f.value = typed[f.dataset.field] ?? f.defaultValue; ink(f); if (f.dataset.field === focus) f.focus(); }

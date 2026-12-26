@@ -47,8 +47,7 @@ const texts = n => list(n, k => k.text && k.text.trim());
 const label = n => texts(n).map(t => t.text.replace(/\s+/g, " ").trim()).join(" ");
 const shape = n => !n.text && (n.fills || n.strokes) && n.kids.length;
 const near = (a, b) => Math.abs(a.ax - b.ax) + Math.abs(a.ay - b.ay);
-const VEC = ["VECTOR", "BOOLEAN_OPERATION", "STAR", "POLYGON", "LINE"];
-const plain = n => VEC.includes(n.type) || (n.kids.length && !n.text && !n.fills && !n.strokes && n.kids.every(plain));
+const plain = n => !!n.path || (n.kids.length && !n.text && !n.fills && !n.strokes && n.kids.every(plain));
 // 글자에서 바깥으로 나가며 그 글자의 버튼을 찾는다
 const button = t => {
   let best = t;
@@ -113,7 +112,8 @@ menus.forEach((m, i) => {
   }
 });
 for (const m of menus) if (m.enter && !where.has(m.enter)) { warn.push(`들어오면 화면 없음: ${m.enter}`); m.enter = null; }
-const href = (id, from) => { const w = where.get(id); if (!w) { warn.push(`갈 곳이 연결표에 없음: ${id}`); return null; } return w.m === from ? "#" + w.s : encodeURI(w.m.file) + (id === w.m.base ? "" : "#" + w.s); };
+// back: 창을 닫고 돌아가는 길이면 로딩을 다시 보여주지 않는다
+const href = (id, from, back) => { const w = where.get(id); if (!w) { warn.push(`갈 곳이 연결표에 없음: ${id}`); return null; } return w.m === from ? "#" + w.s : encodeURI(w.m.file) + (id === w.m.base && !back ? "" : "#" + w.s); };
 
 // 연결표의 한 줄이 가리키는 곳을 화면에서 찾는다. 다른 화면에서 고른 ID면 같은 자리의 같은 것을 찾는다
 const home = new Map(); for (const s of all.values()) walk(s.root, n => n.id && home.set(n.id, n));
@@ -146,8 +146,8 @@ for (const m of menus) for (const id of m.ids) {
       const put = k => info.go.set(k, { ...l, anchor: l.every ? b : null });
       if (l.every) list(s.root, k => k.type === b.type && k.w === b.w && Math.abs(k.h - b.h) < 2 && (k.ax === b.ax || k.ay === b.ay) && k.name.split("/")[0] === b.name.split("/")[0]).forEach(put); else { put(b); if (!own && l.at[0] === '"') for (const t of texts(s.root)) if (t.text.trim() === l.at.slice(1, -1) && shape(button(t))) put(button(t)); }
     } else if (l.kind === "field") {
-      const n = find(s, l.at, first); if (!n || !n.text) { if (own || id === m.base) info.lost = [...(info.lost || []), l]; continue; }
-      const src = first && find(first, l.at), other = src && src.text !== n.text, hint = l.hint ? !other || src.seg[0].p === n.seg[0].p : other;
+      const word = k => k && !k.text ? texts(k)[0] : k, n = word(find(s, l.at, first)); if (!n) { if (own || id === m.base) info.lost = [...(info.lost || []), l]; continue; }
+      const src = first && word(find(first, l.at)), other = src && src.text !== n.text, hint = l.hint ? !other || src.seg[0].p === n.seg[0].p : other;
       info.field.set(n, { ...l, hint, home: first ? first.id : id }); let b = n.up; while (b && b.up && !shape(b)) b = b.up; if (b && b.up && b.h < 200) info.box.add(b);
     }
   }
@@ -177,22 +177,32 @@ const inks = {}; for (const i of screens.values()) for (const [n, f] of i.field)
 // ── HTML과 CSS로 바꾸기 ──
 const classes = new Map(), fonts = {}, lost = new Set(); let mainFont;
 const r2 = v => +(+v).toFixed(2), px = v => r2(v) + "px", esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+// 그라데이션의 시작점과 끝점
+const ends = (p, n) => {
+  const [[a, b, c], [d, e, f]] = p.m.map(r => r.map(Number)), k = a * e - b * d;
+  return [0, 1].flatMap(x => [(e * (x - c) - b * (0.5 - f)) / k * n.w, (a * (0.5 - f) - d * (x - c)) / k * n.h]);
+};
 const paint = (p, n) => {
   if (typeof p === "string") return color(p);
   if (p.t !== "GRADIENT_LINEAR") { lost.add(`${p.t === "IMAGE" ? "사진" : p.t} (${n.name})`); return null; }
-  const [[a, b, c], [d, e, f]] = p.m.map(r => r.map(Number)), k = a * e - b * d, W = n.w, H = n.h;
-  const at = (x, y) => [(e * (x - c) - b * (y - f)) / k * W, (a * (y - f) - d * (x - c)) / k * H];
-  const [x0, y0] = at(0, 0.5), [x1, y1] = at(1, 0.5), dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const W = n.w, H = n.h, [x0, y0, x1, y1] = ends(p, n), dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
   const full = Math.abs(W * ux) + Math.abs(H * uy), start = (x0 - W / 2) * ux + (y0 - H / 2) * uy + full / 2;
   return `linear-gradient(${r2(Math.atan2(ux, -uy) * 180 / Math.PI)}deg,${p.s.map(([o, c]) => `${color(c)} ${r2((start + o * len) / full * 100)}%`)})`;
 };
 const mul = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
+const grads = new Map();
 const icon = (n, icons) => {
-  let svg = "";
+  let svg = "", defs = "";
+  const ink = (p, v) => {
+    if (typeof p === "string" || !p) return p ? color(p) : "none";
+    if (p.t !== "GRADIENT_LINEAR") { lost.add(`${p.t === "IMAGE" ? "사진" : p.t} (${v.n || n.n || "그림"})`); return "none"; }
+    const [x1, y1, x2, y2] = ends(p, v).map(r2), g = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" gradientUnits="userSpaceOnUse">${p.s.map(([o, c]) => `<stop offset="${r2(o)}" stop-color="${color(c)}"/>`).join("")}`;
+    if (!grads.has(g)) grads.set(g, "g" + grads.size); if (!defs.includes(`id="${grads.get(g)}"`)) defs += `<linearGradient id="${grads.get(g)}" ${g}</linearGradient>`; return `url(#${grads.get(g)})`;
+  };
   const go = (v, m) => {
     if (!v.path) return v.kids.forEach(k => go(k, mul(m, [...(k.m || [1, 0, 0, 1]).map(Number), k.x, k.y])));
     const fill = v.fills?.[0], line = v.strokes?.[0], t = m.map(r2).join(" ");
-    let s = `<path d="${v.path.map(p => p[0]).join(" ")}" fill="${typeof fill === "string" ? color(fill) : "none"}"`;
+    let s = `<path d="${v.path.map(p => p[0]).join(" ")}" fill="${ink(fill, v)}"`;
     if (fill && v.path.some(p => p[1])) s += ` fill-rule="evenodd"`;
     if (t !== "1 0 0 1 0 0") s += ` transform="matrix(${t})"`;
     if (typeof line === "string") {
@@ -201,7 +211,7 @@ const icon = (n, icons) => {
     }
     svg += s + (v.opacity < 1 ? ` opacity="${r2(v.opacity)}"` : "") + "/>";
   };
-  go(n, [1, 0, 0, 1, 0, 0]);
+  go(n, [1, 0, 0, 1, 0, 0]); svg = defs + svg;
   if (!icons.has(svg)) icons.set(svg, "i" + icons.size);
   return `<use href="#${icons.get(svg)}"/>`;
 };
@@ -221,16 +231,17 @@ const build = (n, i, info, m, icons) => {
   if (flow && p.itemSpacing < 0 && i) s[row ? "margin-left" : "margin-top"] = px(p.itemSpacing);
   for (const [k, mode, size, main] of [["width", n.layoutSizingHorizontal, n.w, row], ["height", n.layoutSizingVertical, n.h, !row]]) {
     if (flow && mode === "FILL" && !ghost) { if (main) { s.flex = "1 1 0"; s["min-" + k] = 0; } else s["align-self"] = "stretch"; }
-    else if (!((mode === "HUG" && (auto || n.seg) || n.seg && k === "height") && p) || ghost) s[k] = px(size);
+    else if (!((mode === "HUG" && (auto && !vec || n.seg) || n.seg && k === "height") && p) || ghost) s[k] = px(size);
   }
+  for (const k of ["minWidth", "maxWidth", "minHeight", "maxHeight"]) if (p && n[k]) s[k.replace(/[WH]/, c => "-" + c.toLowerCase())] = px(n[k]);
   // 창이 원본보다 넓으면 바탕이 끝까지 늘어나게 한다
   if (!p) { delete s.width; delete s.height; s["min-height"] = `max(${px(n.h)},100vh)`; }
   else if (s.position && s.width && Math.abs(n.w - p.w) < 1 && Math.abs(n.x) < 1) { s.left = 0; s.width = "100%"; }
   // 화면 전체를 덮는 어두운 막은 창이 길어도 끝까지 덮는다
   if (p && !p.up && info.dim && s.position && s.height && n.h >= p.h - 1) s.height = "100%";
   const go = info.go.get(n);
-  if (go) { const h = href(go.to, m); if (h) a.href = h; if (go.bad) a["data-bad"] = href(go.bad, m); if (go.busy) a["data-busy"] = go.busy; if (go.toast) a["data-toast"] = go.toast; if (go.anchor) a["data-row"] = go.anchor === n ? "1" : "0"; }
-  if (info.win.has(n)) a["data-win"] = info.dim ? "창" : info.after ? "알림" : "목록";
+  if (go) { const h = href(go.to, m, go.to === info.close); if (h) a.href = h; if (go.bad) a["data-bad"] = href(go.bad, m); if (go.busy) a["data-busy"] = go.busy; if (go.toast) a["data-toast"] = go.toast; if (go.anchor) a["data-row"] = go.anchor === n ? "1" : "0"; }
+  if (info.win.has(n)) a["data-win"] = info.dim ? "창" : info.after?.[0] >= 2000 ? "알림" : "목록";
   if (info.box.has(n)) a["data-box"] = "";
   const done = (tag, html, kids = []) => ({ tag, a, css: str(s), html, kids });
   if (ghost) return done("div", "");
@@ -305,7 +316,7 @@ const pages = menus.filter(m => m.ids.length).map(m => {
     return zip(kids, 0, () => a) + group(kids, k => k[1].length).map(q => zip(q, a, k => k.length - z)).join("") + Array.from({ length: z }, (_, j) => emit(kids.map(([i, k]) => [i, k[k.length - z + j]]), who)).join("");
   };
   const body = emit(trees.map((t, i) => [i, t]), trees.map((_, i) => i).join(" "));
-  const conf = m.ids.map(id => { const i = screens.get(id), w = where.get(id); return { id: w.s, close: i.close && href(i.close, m), after: i.after && [i.after[0], href(i.after[1], m)], errors: i.errors.length ? i.errors.map(e => [where.get(e)?.s.replace(/-/g, " ") || e, href(e, m)]) : undefined }; });
+  const conf = m.ids.map(id => { const i = screens.get(id), w = where.get(id); return { id: w.s, close: i.close && href(i.close, m, 1), after: i.after && [i.after[0], href(i.after[1], m, 1)], errors: i.errors.length ? i.errors.map(e => [where.get(e)?.s.replace(/-/g, " ") || e, href(e, m)]) : undefined }; });
   return { m, body, toast, icons, conf, width: all.get(m.base).root.w };
 });
 const opsz = { "Google Sans Flex": "6..144" }; // 글자 크기에 따라 모양이 변하는 글꼴. 확인한 것만 적는다
