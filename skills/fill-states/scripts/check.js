@@ -1,9 +1,12 @@
 // 읽기 전용. 만든 화면에서 글자 잘림, 겹침, 원본에 없는 색과 글자 스타일을 찾고 한 장으로 캡처한다. 원본에도 있던 문제는 뺀다.
-const SOURCES = ["원본과 부품을 가져온 화면 ID"], SECTION = "섹션 ID", SHOT = true;
-const srcs = await Promise.all(SOURCES.map(id => figma.getNodeByIdAsync(id))), section = await figma.getNodeByIdAsync(SECTION);
-if (srcs.includes(null) || !section) return "오류: 노드 없음";
-let page = section; while (page.type !== "PAGE") page = page.parent;
+const SOURCES = ["원본과 부품을 가져온 화면 ID"], SECTION = "", SHOT = true;
+const srcs = await Promise.all(SOURCES.map(id => figma.getNodeByIdAsync(id)));
+if (srcs.includes(null)) return "오류: 노드 없음";
+let page = srcs[0]; while (page.type !== "PAGE") page = page.parent;
 await figma.setCurrentPageAsync(page);
+// 비워 두면 방금 그린 섹션
+const section = SECTION ? await figma.getNodeByIdAsync(SECTION) : page.children.filter(n => n.type === "SECTION").pop();
+if (!section) return "오류: 노드 없음";
 
 const hex = c => "#" + [c.r, c.g, c.b].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 const scan = root => {
