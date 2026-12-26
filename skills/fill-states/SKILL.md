@@ -1,6 +1,6 @@
 ---
 name: fill-states
-description: 메인 화면 하나에서 빠진 상태 화면을 찾아 같은 무드로 Figma에 그린다.
+description: 메인 화면 하나에서 빠진 상태 화면을 찾아 같은 무드로 Figma에 그리고, 확인이 끝나면 HTML/CSS 클릭 프로토타입으로 만든다.
 argument-hint: "[메인 화면 Figma 링크]"
 disable-model-invocation: true
 ---
@@ -21,3 +21,4 @@ disable-model-invocation: true
 4. 선택
 5. 그리기
 6. 확인
+7. 구현
