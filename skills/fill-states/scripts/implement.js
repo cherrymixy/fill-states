@@ -65,6 +65,9 @@ const build = (n, p, i) => {
     if (flow && mode === "FILL" && !ghost) { if (main) { s.flex = "1 1 0"; s["min-" + k] = 0; } else s["align-self"] = "stretch"; }
     else if (!((mode === "HUG" && (auto || text) || text && k === "height") && p) || ghost) s[k] = px(size);
   }
+  // 창이 원본보다 넓으면 바탕이 끝까지 늘어나게 한다. 부모와 폭이 같은 바탕도 함께 늘린다
+  if (!p) { delete s.width; delete s.height; s["min-height"] = `max(${px(n.height)},100vh)`; }
+  else if (s.position && s.width && Math.abs(n.width - p.width) < 1 && Math.abs(parseFloat(s.left)) < 1) { s.left = 0; s.width = "100%"; }
   if (ghost) return { tag: "div", css: str(s), html: "", kids: [] };
   if (n.opacity < 1) s.opacity = r2(n.opacity);
   if (vec) return { tag: "svg", css: str(s), html: icon(n), kids: [] };
@@ -149,7 +152,7 @@ ${ids.map(id => `<a id="${id}"></a>`).join("")}
 </html>`;
 const css = `*{box-sizing:border-box}
 body{margin:0;font-family:${family.map(f => `"${f}"`)},sans-serif;-webkit-font-smoothing:antialiased}
-main{width:${px(roots[0].width)};margin:0 auto}
+main{min-width:${px(roots[0].width)}}
 main div,main svg{position:relative;flex:none;white-space:pre}
 main svg{display:block;overflow:visible}
 ${[...classes].map(([c, n]) => `main .${n}{${c}}`).join("\n")}
