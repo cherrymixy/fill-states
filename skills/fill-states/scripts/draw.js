@@ -1,7 +1,10 @@
 // 원본을 복제해 달라지는 부분만 바꾼다. 원본에는 쓰지 않는다. PLAN만 바꿔 보낸다.
 const PLAN = {
   root: "NODE_ID", list: "목록 ID", first: "첫 줄 ID", last: "끝 줄 ID", counts: ["건수 ID"],
-  states: [{ name: "상태 이름", count: "0", title: "제목", desc: "설명", button: { from: "버튼 ID", label: "버튼" }, dim: ["흐리게 할 ID"], remove: ["없앨 ID"] }],
+  states: [
+    { name: "안내로 바뀌는 상태", count: "0", title: "제목", desc: "설명", button: { from: "버튼 ID", label: "버튼", icon: "아이콘 ID" }, dim: ["흐리게 할 ID"], remove: ["없앨 ID"] },
+    { name: "스켈레톤 상태", skeleton: ["건수 말고 더 바꿀 ID"], hide: ["자리만 남기고 숨길 ID"], replace: [["원래 글자", "새 글자"]] },
+  ],
 };
 const src = await figma.getNodeByIdAsync(PLAN.root);
 if (!src) return "오류: 노드 없음";
@@ -16,12 +19,14 @@ const fonts = new Map();
 for (const t of texts(src)) for (const s of t.getStyledTextSegments(["fontName"])) fonts.set(JSON.stringify(s.fontName), s.fontName);
 await Promise.all([...fonts.values()].map(f => figma.loadFontAsync(f)));
 
+const notes = [], detach = n => { notes.push("분리함: " + n.name); return n.detachInstance(); };
 // 원본 노드와 같은 자리에 있는 복제본 노드를 찾는다
 const at = async (copy, id) => {
   let n = await figma.getNodeByIdAsync(id); const path = [];
   while (n && n.id !== src.id) { path.unshift(n.parent.children.indexOf(n)); n = n.parent; }
   if (!n) throw new Error("노드 없음 " + id);
-  return path.reduce((c, i) => c.children[i], copy);
+  // 인스턴스 안은 고칠 수 없으니 복제본에서만 분리한다
+  return path.reduce((c, i) => (c.type === "INSTANCE" ? detach(c) : c).children[i], copy);
 };
 
 const list = await figma.getNodeByIdAsync(PLAN.list);
@@ -42,7 +47,36 @@ for (const t of rowTexts) if (!same(solid(t).color, solid(titleFrom).color)) (gr
 const descFrom = (Object.values(groups).sort((a, b) => b.length - a.length)[0] || [titleFrom])[0];
 const faded = src.findAll(n => n.opacity > 0.2 && n.opacity < 0.5)[0], dimTo = faded ? faded.opacity : 0.4;
 
-const typed = [], notes = [], frames = [];
+// 스켈레톤 색은 원본에서 가장 많이 쓴 연한 선 색, 어두운 바탕 위에서는 반투명 흰색
+const lines = {};
+for (const n of body.findAll(n => Array.isArray(n.strokes))) for (const p of n.strokes) if (p.type === "SOLID" && lum(p.color) > 0.8 && lum(p.color) < 0.99) (lines[JSON.stringify(p.color)] ??= []).push(p.color);
+const bone = (Object.values(lines).sort((a, b) => b.length - a.length)[0] || [solid(descFrom).color])[0];
+const bar = (w, h, light, radius) => {
+  const b = figma.createRectangle(); b.name = "스켈레톤"; b.resize(Math.max(w, 1), Math.max(h, 1)); b.cornerRadius = radius ?? Math.min(h / 2, 12);
+  b.fills = [light ? { type: "SOLID", color: { r: 1, g: 1, b: 1 }, opacity: 0.35 } : { type: "SOLID", color: bone }]; return b;
+};
+// a는 원본, n은 복제본. 글자는 같은 자리와 폭의 막대로, 그림은 같은 크기의 면으로 바꾸고 작은 아이콘은 숨긴다
+const bones = (a, n) => {
+  if (!a.visible) return;
+  if (a.type === "TEXT") {
+    const slot = figma.createFrame(), rows = a.characters.split("\n"), lh = a.height / rows.length, h = Math.round(Math.min(a.getRangeFontSize(0, 1) * 0.85, lh));
+    const r = a.absoluteRenderBounds, x = r ? r.x - a.absoluteBoundingBox.x : 0, w = r ? r.width : a.width * 0.8, long = Math.max(...rows.map(s => s.length));
+    slot.name = "스켈레톤"; slot.fills = []; slot.clipsContent = false; slot.resize(a.width, a.height);
+    n.parent.insertChild(n.parent.children.indexOf(n), slot);
+    if (n.parent.layoutMode === "NONE") { slot.x = n.x; slot.y = n.y; } else { slot.layoutAlign = n.layoutAlign; slot.layoutGrow = n.layoutGrow; }
+    rows.forEach((s, i) => { const p = solid(a), b = bar(w * s.length / long, h, p && lum(p.color) > 0.9); slot.appendChild(b); b.x = x; b.y = lh * i + (lh - h) / 2; });
+    n.remove();
+  } else if ("children" in a && texts(a).length) {
+    if (n.type === "INSTANCE") n = detach(n);
+    const kids = [...n.children]; a.children.forEach((c, i) => bones(c, kids[i]));
+  } else if (a.width <= 24 || a.height <= 24) n.opacity = 0;
+  else {
+    const b = bar(a.width, a.height, false, typeof a.cornerRadius === "number" ? a.cornerRadius : 8);
+    n.parent.insertChild(n.parent.children.indexOf(n), b); if (n.parent.layoutMode === "NONE") { b.x = n.x; b.y = n.y; } n.remove();
+  }
+};
+
+const typed = [], frames = [];
 const write = (t, s) => { t.characters = s; typed.push([t, s]); };
 const stack = (name, gap) => { const f = figma.createAutoLayout("VERTICAL", { name, itemSpacing: gap, counterAxisAlignItems: "CENTER" }); f.fills = []; return f; };
 const section = figma.createSection();
@@ -56,9 +90,19 @@ try {
     copy.name = `${src.name} / ${s.name}`;
     copy.x = pad + i * (src.width + 100); copy.y = top;
 
-    const [area, dims, gone, nums] = await Promise.all([at(copy, PLAN.list), ...[s.dim, s.remove, PLAN.counts].map(ids => Promise.all(ids.map(id => at(copy, id))))]);
-    // 숫자만 바꾸고 글자 모양은 그대로 둔다 (11월 같은 날짜는 건드리지 않는다)
-    for (const t of nums) for (const m of [...t.characters.matchAll(/\d[\d,.]*(?=\s*(?:건|개|원|명|회|곳|%|$))/gm)].reverse()) {
+    const find = async ids => { const o = []; for (const id of ids || []) o.push(await at(copy, id)); return o; };
+    const area = await at(copy, PLAN.list), dims = await find(s.dim), gone = await find(s.remove), nums = await find(PLAN.counts);
+    for (const [a, b] of s.replace || []) for (const t of texts(copy)) if (t.characters === a) write(t, b);
+    if (s.skeleton) {
+      (await find(s.hide)).forEach(n => { n.opacity = 0; });
+      const more = await find(s.skeleton), kids = area.children.slice(from, to + 1);
+      for (const [ids, ns] of [[PLAN.counts, nums], [s.skeleton, more]]) for (const [j, id] of ids.entries()) bones(await figma.getNodeByIdAsync(id), ns[j]);
+      rows.forEach((r, j) => bones(r, kids[j]));
+      continue;
+    }
+    // 숫자만 바꾸고(숫자가 아닌 값이면 단위까지) 글자 모양은 그대로 둔다 (11월 같은 날짜는 건드리지 않는다)
+    const unit = "\\s*(?:건|개|원|명|회|곳|%|$)", num = new RegExp(/\d/.test(s.count) ? `\\d[\\d,.]*(?=${unit})` : `\\d[\\d,.]*${unit}`, "gm");
+    for (const t of nums) for (const m of [...t.characters.matchAll(num)].reverse()) {
       t.insertCharacters(m.index + m[0].length, s.count, "BEFORE");
       t.deleteCharacters(m.index, m.index + m[0].length);
     }
@@ -79,6 +123,17 @@ try {
     }
     const b = (await figma.getNodeByIdAsync(s.button.from)).clone(); box.appendChild(b);
     b.name = `버튼/${s.button.label}`;
+    if (s.button.icon !== undefined) {
+      const old = b.children.find(n => !texts(n).length);
+      if (old) {
+        if (s.button.icon) {
+          const ic = (await figma.getNodeByIdAsync(s.button.icon)).clone(), ink = solid(texts(b)[0]);
+          b.insertChild(b.children.indexOf(old), ic); ic.rescale(old.width / ic.width);
+          for (const n of ic.findAll(() => true)) for (const k of ["fills", "strokes"]) if (Array.isArray(n[k]) && n[k].length) n[k] = n[k].map(p => p.type === "SOLID" ? { ...ink } : p);
+        }
+        old.remove();
+      }
+    }
     // 버튼과 바탕색이 같아 안 보이면, 버튼 안의 색과 바탕색을 맞바꾼다
     if (solid(b) && same(solid(b).color, ground)) {
       const ink = solid(texts(b)[0]);
@@ -97,7 +152,7 @@ try {
   // 새 한글은 대체 글꼴이 늦게 와서 비어 보일 수 있다. 기다렸다가 다시 넣는다
   await new Promise(r => setTimeout(r, 2000));
   for (const [t, s] of typed) { t.characters = s + " "; t.characters = s; }
-  const blank = typed.filter(([t]) => !t.absoluteRenderBounds || t.absoluteRenderBounds.width < t.characters.length * 4).map(([t]) => t.characters);
+  const blank = typed.filter(([t]) => !t.removed).filter(([t]) => !t.absoluteRenderBounds || t.absoluteRenderBounds.width < t.characters.length * 4).map(([t]) => t.characters);
   return { section: section.id, frames: frames.map(f => `${f.id} ${f.name} ${f.width}×${f.height}`), title: `${titleFrom.id} ${titleFrom.fontName.style} ${titleFrom.fontSize}`, desc: `${descFrom.id} ${descFrom.fontName.style} ${descFrom.fontSize}`, notes, blank };
 } catch (e) {
   section.remove();
