@@ -24,7 +24,7 @@ Figma 파일을 주면 빠진 상태를 모두 찾아 같은 무드로 그리고
 - SKILL.md와 scripts/는 짧게 유지한다. 길이도 비용이다.
 
 ## 구조
-- 디자인 지식은 parts/*.md에만 둔다(STEP 12에서 screens/를 옮긴다). SKILL.md와 scripts/에 문구나 상태를 적지 않는다.
+- 디자인 지식은 parts/*.md에만 둔다. SKILL.md와 scripts/에 문구나 상태를 적지 않는다.
 - STEP 12가 끝나면 parts/, 화면 지도와 무드 파일 형식, 제안 형식은 동결이다. 바꿔야 하면 먼저 묻는다.
 
 ## 진행
