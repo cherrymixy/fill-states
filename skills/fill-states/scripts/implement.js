@@ -1,10 +1,13 @@
 // 읽기 전용. 지금 Figma에 있는 화면들을 HTML과 CSS로 바꿔 돌려준다. 같은 부분은 한 번만 쓰고, 다른 부분만 상태별로 나눈다.
 const FRAMES = ["원본 ID", "상태 화면 ID"];
+// 누르면 바뀌는 곳. text는 버튼에 적힌 글자, 없으면 화면 아무 곳이나
+const LINKS = [{ from: "상태", text: "버튼 글자", to: "상태" }];
 const roots = await Promise.all(FRAMES.map(id => figma.getNodeByIdAsync(id)));
 if (roots.some(r => !r)) return "오류: 노드 없음 " + FRAMES.filter((_, i) => !roots[i]);
 let page = roots[0]; while (page.type !== "PAGE") page = page.parent;
 await figma.setCurrentPageAsync(page);
 
+const ids = roots.map((r, i) => i ? r.name.split(" / ").pop().trim().replace(/\s+/g, "-") : "기본"), slug = s => s.trim().replace(/\s+/g, "-");
 const notes = new Set(), fonts = {}, icons = new Map(), classes = new Map();
 const r2 = v => +v.toFixed(2), px = v => r2(v) + "px", esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const seen = p => Array.isArray(p) ? p.filter(q => q.visible !== false) : [];
@@ -55,6 +58,21 @@ let mainFont;
 const str = o => Object.entries(o).filter(([k, v]) => v !== undefined && v !== null && v !== "" && !(k === "font-family" && v === mainFont)).map(([k, v]) => `${k}:${k === "font-family" ? `"${v}"` : v}`).join(";");
 const cls = css => { if (!classes.has(css)) classes.set(css, "c" + (classes.size + 1)); return classes.get(css); };
 
+// 버튼 글자에서 바깥으로 나가며 칠이나 선이 있는 첫 상자를 버튼으로 본다
+const go = new Map(), whole = [], shape = n => "children" in n && (seen(n.fills).length || seen(n.strokes).length);
+for (const l of LINKS) {
+  const i = ids.indexOf(slug(l.from)), to = slug(l.to);
+  if (i < 0 || !ids.includes(to)) { notes.add(`연결 못 함: ${l.from} → ${l.to} (화면 없음)`); continue; }
+  if (!l.text) { whole.push([i, to]); continue; }
+  let b = roots[i].findAllWithCriteria({ types: ["TEXT"] }).filter(t => t.visible && t.characters.trim() === l.text).pop();
+  while (b && b !== roots[i] && !shape(b)) b = b.parent;
+  b && b !== roots[i] ? go.set(b.id, to) : notes.add(`연결 못 함: ${l.from}의 "${l.text}" (버튼 없음)`);
+}
+const idle = new Set();
+for (const r of roots) for (const n of r.findAll(n => n.visible && shape(n) && n.cornerRadius && n.height >= 24 && n.height <= 56 && !go.has(n.id))) {
+  const t = n.findAllWithCriteria({ types: ["TEXT"] }).filter(t => t.visible); if (t.length && t.length < 3) idle.add(t[0].characters);
+}
+
 const build = (n, p, i) => {
   const s = {}, auto = ["HORIZONTAL", "VERTICAL"].includes(n.layoutMode), row = p && p.layoutMode === "HORIZONTAL", flow = p && (row || p.layoutMode === "VERTICAL") && n.layoutPositioning !== "ABSOLUTE";
   const vec = p && plain(n), ghost = n.opacity < 0.01, text = n.type === "TEXT";
@@ -66,7 +84,7 @@ const build = (n, p, i) => {
     else if (!((mode === "HUG" && (auto || text) || text && k === "height") && p) || ghost) s[k] = px(size);
   }
   // 창이 원본보다 넓으면 바탕이 끝까지 늘어나게 한다. 부모와 폭이 같은 바탕도 함께 늘린다
-  if (!p) { delete s.width; delete s.height; s["min-height"] = `max(${px(n.height)},100vh)`; }
+  if (!p) { delete s.width; delete s.height; s["min-height"] = `max(${px(n.height)},100vh - 40px)`; }
   else if (s.position && s.width && Math.abs(n.width - p.width) < 1 && Math.abs(parseFloat(s.left)) < 1) { s.left = 0; s.width = "100%"; }
   if (ghost) return { tag: "div", css: str(s), html: "", kids: [] };
   if (n.opacity < 1) s.opacity = r2(n.opacity);
@@ -106,10 +124,10 @@ const build = (n, p, i) => {
     s["justify-content"] = { CENTER: "center", MAX: "flex-end", SPACE_BETWEEN: "space-between" }[n.primaryAxisAlignItems];
     s["align-items"] = { CENTER: "center", MAX: "flex-end", BASELINE: "baseline" }[n.counterAxisAlignItems] || "flex-start";
   }
-  return { tag: "div", css: str(s), html: "", kids: ("children" in n ? n.children : []).filter(c => c.visible).map((c, k) => build(c, n, k)) };
+  return { tag: go.has(n.id) ? "a" : "div", href: go.get(n.id), css: str(s), html: "", kids: ("children" in n ? n.children : []).filter(c => c.visible).map((c, k) => build(c, n, k)) };
 };
 const trees = roots.map(r => build(r, null, 0));
-const own = t => t.tag + t.css + "|" + t.html, hash = t => t.hash ??= own(t) + "[" + t.kids.map(hash) + "]";
+const own = t => t.tag + (t.href || "") + t.css + "|" + t.html, hash = t => t.hash ??= own(t) + "[" + t.kids.map(hash) + "]";
 trees.forEach(hash);
 
 // 상태끼리 합친다. 같은 자리의 내용이 다르면 m0_2처럼 보일 상태 번호를 붙인다
@@ -118,7 +136,7 @@ const group = (list, key) => { const g = new Map(); for (const x of list) { cons
 const emit = (list, parent) => group(list, ([, t]) => own(t)).map(g => {
   const t = g[0][1], who = g.map(([i]) => i).join("_"); let c = cls(t.css);
   if (who !== parent) { sets.set("m" + who, g.map(([i]) => i)); c += " m" + who; }
-  return `<${t.tag} class=${c.includes(" ") ? `"${c}"` : c}>${t.html}${merge(g, who)}</${t.tag}>`;
+  return `<${t.tag}${t.href ? ` href="#${t.href}"` : ""} class=${c.includes(" ") ? `"${c}"` : c}>${t.html}${merge(g, who)}</${t.tag}>`;
 }).join("");
 const merge = (g, who) => {
   const kids = g.map(([i, t]) => [i, t.kids]), n = Math.min(...kids.map(k => k[1].length)); let a = 0, z = 0;
@@ -127,9 +145,12 @@ const merge = (g, who) => {
   const zip = (part, from, to) => { let s = ""; for (let j = from; j < to(part[0][1]); j++) s += emit(part.map(([i, k]) => [i, k[j]]), who); return s; };
   return zip(kids, 0, () => a) + group(kids, k => k[1].length).map(p => zip(p, a, k => k.length - z)).join("") + (z ? Array.from({ length: z }, (_, j) => emit(kids.map(([i, k]) => [i, k[k.length - z + j]]), who)).join("") : "");
 };
-const all = trees.map((_, i) => i).join("_"), body = emit(trees.map((t, i) => [i, t]), all);
-const ids = roots.map((r, i) => i ? r.name.split(" / ").pop().trim().replace(/\s+/g, "-") : "기본");
-const hide = [...sets].flatMap(([m, on]) => ids.map((id, i) => on.includes(i) ? null : i ? `#${id}:target~main .${m}` : `#${id}:target~main .${m},main:not(:target~main) .${m}`).filter(Boolean));
+const all = trees.map((_, i) => i).join("_"), body = emit(trees.map((t, i) => [i, t]), all) + whole.map(([i, to]) => {
+  sets.set("m" + i, [i]); return `<a class="whole m${i}" href="#${to}" aria-label="${to} 화면으로"></a>`;
+}).join("");
+const bar = `<nav>프로토타입 ${ids.map(id => `<a href="#${id}">${id.replace(/-/g, " ")}</a>`).join("")}${whole.map(([i, to]) => `<span class="m${i}">화면을 누르면 → ${to.replace(/-/g, " ")}</span>`).join("")}</nav>`;
+const when = (i, box, x) => `#${ids[i]}:target~${box} ${x}` + (i ? "" : `,${box}:not(:target~${box}) ${x}`);
+const hide = [...sets].flatMap(([m, on]) => ids.map((_, i) => on.includes(i) ? null : when(i, "main", "." + m)).filter(Boolean)).concat(whole.flatMap(([w]) => ids.map((_, i) => i === w ? null : when(i, "nav", ".m" + w)).filter(Boolean)));
 
 // 글자 크기에 따라 모양이 변하는 글꼴은 그 축도 받아야 폭이 맞는다. 확인한 글꼴만 적는다
 const opsz = { "Google Sans Flex": "6..144" };
@@ -147,14 +168,24 @@ ${Object.entries(fonts).map(([f, w]) => `<link rel="stylesheet" href="https://fo
 <body>
 ${ids.map(id => `<a id="${id}"></a>`).join("")}
 <svg width="0" height="0" style="position:absolute">${[...icons].map(([d, id]) => `<g id="${id}">${d}</g>`).join("\n")}</svg>
+${bar}
 <main>${body}</main>
 </body>
 </html>`;
 const css = `*{box-sizing:border-box}
 body{margin:0;font-family:${family.map(f => `"${f}"`)},sans-serif;-webkit-font-smoothing:antialiased}
-main{min-width:${px(roots[0].width)}}
-main div,main svg{position:relative;flex:none;white-space:pre}
+/* 상태를 바꾸는 막대. 디자인이 아니다 */
+body>a{position:fixed;top:0}
+nav{position:sticky;top:0;left:0;z-index:9;width:100vw;max-width:100%;height:40px;display:flex;align-items:center;gap:4px;padding:0 16px;background:#ffde59;color:#000;font:13px system-ui,sans-serif}
+nav a{color:#000;text-decoration:none;padding:4px 12px;border-radius:4px}
+nav a:hover{background:#0001}
+nav span{margin-left:auto}
+${ids.map((_, i) => when(i, "nav", `a:nth-of-type(${i + 1})`)).join(",\n")}{background:#000;color:#fff}
+main{position:relative;min-width:${px(roots[0].width)}}
+main a{color:inherit;text-decoration:none}
+main .whole{position:absolute;inset:0}
+main div,main svg,main a:not(.whole){position:relative;flex:none;white-space:pre}
 main svg{display:block;overflow:visible}
 ${[...classes].map(([c, n]) => `main .${n}{${c}}`).join("\n")}
 ${hide.join(",\n")}{display:none}`;
-return `===index.html===\n${html}\n===style.css===\n${css}\n===끝===\n상태: ${ids.join(", ")}\n빠진 것: ${[...notes].join(", ") || "없음"}`;
+return `===index.html===\n${html}\n===style.css===\n${css}\n===끝===\n상태: ${ids.join(", ")}\n빠진 것: ${[...notes].join(", ") || "없음"}\n연결하지 않은 버튼: ${[...idle].join(", ") || "없음"}`;
