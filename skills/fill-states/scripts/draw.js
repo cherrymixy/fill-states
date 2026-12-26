@@ -2,7 +2,7 @@
 const PLAN = {
   root: "NODE_ID", list: "목록 ID", first: "첫 줄 ID", last: "끝 줄 ID", counts: ["건수 ID"],
   states: [
-    { name: "안내로 바뀌는 상태", count: "0", title: "제목", desc: "설명", button: { from: "버튼 ID", label: "버튼", icon: "아이콘 ID" }, dim: ["흐리게 할 ID"], remove: ["없앨 ID"] },
+    { name: "안내로 바뀌는 상태", count: "0", title: "제목", titleColor: "색을 가져올 ID", desc: "설명", button: { from: "버튼 ID", label: "버튼", icon: "아이콘 ID" }, dim: ["흐리게 할 ID"], remove: ["없앨 ID"] },
     { name: "스켈레톤 상태", skeleton: ["건수 말고 더 바꿀 ID"], hide: ["자리만 남기고 숨길 ID"], replace: [["원래 글자", "새 글자"]] },
   ],
 };
@@ -55,13 +55,21 @@ const bar = (w, h, light, radius) => {
   const b = figma.createRectangle(); b.name = "스켈레톤"; b.resize(Math.max(w, 1), Math.max(h, 1)); b.cornerRadius = radius ?? Math.min(h / 2, 12);
   b.fills = [light ? { type: "SOLID", color: { r: 1, g: 1, b: 1 }, opacity: 0.35 } : { type: "SOLID", color: bone }]; return b;
 };
+// 같은 모양의 줄끼리 같은 칸의 막대 길이를 가운데 값으로 맞춘다
+const inkW = t => t.absoluteRenderBounds ? t.absoluteRenderBounds.width : t.width * 0.8, even = new Map(), kinds = {};
+for (const r of rows) (kinds[Math.round(r.height) + ":" + texts(r).length] ??= []).push(texts(r));
+for (const k of Object.values(kinds)) k[0].forEach((_, c) => {
+  const ws = k.map(r => inkW(r[c])).sort((a, b) => a - b), w = Math.round(ws[Math.floor(ws.length / 2)]);
+  k.forEach(r => even.set(r[c].id, w));
+});
 // a는 원본, n은 복제본. 글자는 같은 자리와 폭의 막대로, 그림은 같은 크기의 면으로 바꾸고 작은 아이콘은 숨긴다
 const bones = (a, n) => {
   if (!a.visible) return;
   if (a.type === "TEXT") {
     const slot = figma.createFrame(), rows = a.characters.split("\n"), lh = a.height / rows.length, h = Math.round(Math.min(a.getRangeFontSize(0, 1) * 0.85, lh));
-    const r = a.absoluteRenderBounds, x = r ? r.x - a.absoluteBoundingBox.x : 0, w = r ? r.width : a.width * 0.8, long = Math.max(...rows.map(s => s.length));
-    slot.name = "스켈레톤"; slot.fills = []; slot.clipsContent = false; slot.resize(a.width, a.height);
+    const w = even.get(a.id) ?? inkW(a), box = a.layoutSizingHorizontal === "HUG" ? Math.max(w, even.has(a.id) ? 0 : a.width) : a.width;
+    const x = { RIGHT: box - w, CENTER: (box - w) / 2 }[a.textAlignHorizontal] ?? 0, long = Math.max(...rows.map(s => s.length));
+    slot.name = "스켈레톤"; slot.fills = []; slot.clipsContent = false; slot.resize(box, a.height);
     n.parent.insertChild(n.parent.children.indexOf(n), slot);
     if (n.parent.layoutMode === "NONE") { slot.x = n.x; slot.y = n.y; } else { slot.layoutAlign = n.layoutAlign; slot.layoutGrow = n.layoutGrow; }
     rows.forEach((s, i) => { const p = solid(a), b = bar(w * s.length / long, h, p && lum(p.color) > 0.9); slot.appendChild(b); b.x = x; b.y = lh * i + (lh - h) / 2; });
@@ -120,6 +128,7 @@ try {
     for (const [base, str, name] of [[titleFrom, s.title, "제목"], [descFrom, s.desc, "설명"]]) {
       const t = base.clone(); words.appendChild(t);
       t.name = name; t.textAutoResize = "WIDTH_AND_HEIGHT"; t.textAlignHorizontal = "CENTER"; write(t, str);
+      if (name === "제목" && s.titleColor) t.fills = [{ type: "SOLID", color: solid(await figma.getNodeByIdAsync(s.titleColor)).color }];
     }
     const b = (await figma.getNodeByIdAsync(s.button.from)).clone(); box.appendChild(b);
     b.name = `버튼/${s.button.label}`;
