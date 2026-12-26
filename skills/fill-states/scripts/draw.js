@@ -17,7 +17,9 @@ const texts = n => n.type === "TEXT" ? [n] : n.findAllWithCriteria({ types: ["TE
 const same = (a, b) => ["r", "g", "b"].every(k => Math.abs(a[k] - b[k]) < 0.004);
 const fonts = new Map();
 for (const t of texts(src)) for (const s of t.getStyledTextSegments(["fontName"])) fonts.set(JSON.stringify(s.fontName), s.fontName);
-await Promise.all([...fonts.values()].map(f => figma.loadFontAsync(f)));
+const noFont = [];
+await Promise.all([...fonts.values()].map(f => figma.loadFontAsync(f).catch(() => noFont.push(`${f.family} ${f.style}`))));
+if (noFont.length) return "오류: 글꼴 없음 (" + noFont.join(", ") + ")";
 
 const notes = [], detach = n => { notes.push("분리함: " + n.name); return n.detachInstance(); };
 // 원본 노드와 같은 자리에 있는 복제본 노드를 찾는다
@@ -36,21 +38,22 @@ if (from < 0 || to < from) return "오류: 노드 없음";
 const rows = list.children.slice(from, to + 1);
 let body = list; while (body.parent !== src) body = body.parent;
 let g = list; while (g !== src && !solid(g)) g = g.parent;
-const ground = solid(g).color;
+const ground = solid(g).color, far = c => Math.abs(lum(c) - lum(ground));
 
-// 제목과 설명은 목록과 같은 바탕에 있는 원본 글자를 복사해 쓴다
-const dark = t => t.visible && t.characters && solid(t) && lum(solid(t).color) < 0.6 && sat(solid(t).color) < 0.25;
-const rowTexts = rows.flatMap(texts).filter(dark);
-const titleFrom = texts(body).filter(dark).sort((a, b) => b.fontSize - a.fontSize || lum(solid(a).color) - lum(solid(b).color))[0];
+// 제목과 설명은 목록과 같은 바탕에 있는 원본 글자를 복사해 쓴다. 밝은 화면과 어두운 화면 모두 바탕과의 밝기 차이로 고른다
+const clear = t => t.visible && t.characters && solid(t) && far(solid(t).color) > 0.4 && sat(solid(t).color) < 0.25;
+const rowTexts = rows.flatMap(texts).filter(clear);
+const titleFrom = texts(body).filter(clear).sort((a, b) => b.fontSize - a.fontSize || far(solid(b).color) - far(solid(a).color))[0];
 const groups = {};
 for (const t of rowTexts) if (!same(solid(t).color, solid(titleFrom).color)) (groups[[t.fontName.style, t.fontSize, lum(solid(t).color).toFixed(2)]] ??= []).push(t);
 const descFrom = (Object.values(groups).sort((a, b) => b.length - a.length)[0] || [titleFrom])[0];
 const faded = src.findAll(n => n.opacity > 0.2 && n.opacity < 0.5)[0], dimTo = faded ? faded.opacity : 0.4;
 
-// 스켈레톤 색은 원본에서 가장 많이 쓴 연한 선 색, 어두운 바탕 위에서는 반투명 흰색
+// 스켈레톤 색은 원본에서 가장 많이 쓴 연한 선 색, 색이 있는 바탕 위의 흰 글자 자리는 반투명 흰색
 const lines = {};
-for (const n of body.findAll(n => Array.isArray(n.strokes))) for (const p of n.strokes) if (p.type === "SOLID" && lum(p.color) > 0.8 && lum(p.color) < 0.99) (lines[JSON.stringify(p.color)] ??= []).push(p.color);
+for (const n of body.findAll(n => Array.isArray(n.strokes))) for (const p of n.strokes) if (p.type === "SOLID" && far(p.color) > 0.01 && far(p.color) < 0.2) (lines[JSON.stringify(p.color)] ??= []).push(p.color);
 const bone = (Object.values(lines).sort((a, b) => b.length - a.length)[0] || [solid(descFrom).color])[0];
+const whiteText = (t, p) => { let n = t; while ((n = n.parent) !== src && !solid(n)); return p && lum(p.color) > 0.9 && (lum(ground) > 0.5 || n === src); };
 const bar = (w, h, light, radius) => {
   const b = figma.createRectangle(); b.name = "스켈레톤"; b.resize(Math.max(w, 1), Math.max(h, 1)); b.cornerRadius = radius ?? Math.min(h / 2, 12);
   b.fills = [light ? { type: "SOLID", color: { r: 1, g: 1, b: 1 }, opacity: 0.35 } : { type: "SOLID", color: bone }]; return b;
@@ -72,7 +75,7 @@ const bones = (a, n) => {
     slot.name = "스켈레톤"; slot.fills = []; slot.clipsContent = false; slot.resize(box, a.height);
     n.parent.insertChild(n.parent.children.indexOf(n), slot);
     if (n.parent.layoutMode === "NONE") { slot.x = n.x; slot.y = n.y; } else { slot.layoutAlign = n.layoutAlign; slot.layoutGrow = n.layoutGrow; }
-    rows.forEach((s, i) => { const p = solid(a), b = bar(w * s.length / long, h, p && lum(p.color) > 0.9); slot.appendChild(b); b.x = x; b.y = lh * i + (lh - h) / 2; });
+    rows.forEach((s, i) => { const b = bar(w * s.length / long, h, whiteText(a, solid(a))); slot.appendChild(b); b.x = x; b.y = lh * i + (lh - h) / 2; });
     n.remove();
   } else if ("children" in a && texts(a).length) {
     if (n.type === "INSTANCE") n = detach(n);
