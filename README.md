@@ -4,6 +4,10 @@
 
 **A Claude Code skill that finds the states missing from your Figma screens, draws them in the same style, and turns the result into a prototype you can click through.**
 
+![Demo: give it a link, see the missing states drawn, then click through the prototype](docs/images/demo.gif)
+
+*The prototype is a real recording. The command and Figma scenes are a shortened re-creation using the screens the skill actually drew.*
+
 ![One existing screen, and the empty, loading, error and no-results states made from it](docs/images/before-after-en.png)
 
 - Your original screens are never edited. Only clones are changed.
