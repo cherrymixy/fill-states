@@ -92,3 +92,7 @@ Figma를 고쳤으면 링크 뒤에 `--refresh`를 붙여 다시 읽게 합니�
 ## 라이선스
 
 [MIT](LICENSE)
+
+이미지 속 키핏(Keepit) 화면 디자인은 MIT에 포함되지 않습니다. 저작권은 cherrymixy에게 있으며, 허락 없이 가져다 쓸 수 없습니다. (`docs/images/`, `benchmark/`의 이미지)
+
+The Keepit screen designs shown in the images are not covered by the MIT license. All rights reserved.
