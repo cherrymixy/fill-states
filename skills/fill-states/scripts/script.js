@@ -27,7 +27,7 @@ const show = () => {
   document.getElementById("errors")?.remove();
   if (now.errors) {
     const box = Object.assign(document.createElement("details"), { id: "errors" }), top = document.createElement("summary"), list = now.errors.map(([name, to]) => Object.assign(document.createElement("a"), { textContent: name, href: to }));
-    top.textContent = "오류 보기"; box.append(top, ...list); document.body.append(box);
+    top.textContent = document.documentElement.lang === "ko" ? "오류 보기" : "Show errors"; box.append(top, ...list); document.body.append(box);
     // 화면의 버튼을 가리면 왼쪽으로 옮긴다
     const q = box.getBoundingClientRect(); box.hidden = true;
     if ([q.left, q.right].some(x => document.elementFromPoint(x, q.top + q.height / 2)?.closest("main a, main [data-href]"))) box.style.cssText = "right:auto;left:16px";

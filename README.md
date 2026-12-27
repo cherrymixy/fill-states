@@ -75,7 +75,7 @@ If you changed the Figma file, add `--refresh` after the link so it reads the fi
 ## Limits
 
 - It has only been tested on one web design file, in Korean. Other files and mobile screens are untested.
-- The skill's own instructions are written in Korean. It is told to reply in your language, but some names stay Korean, such as the Figma section title, the saved notes and the prototype's error button (`오류 보기`, "show errors").
+- The skill's own instructions are written in Korean. It replies in the language you use, and names the Figma section and the prototype's "Show errors" button in English when the design has no Korean text. The notes it saves in `.fill-states/` and some layer names stay Korean.
 - It can't draw in view-only files. Duplicate the file to your drafts first.
 - If your file has nothing to model a state on, such as a dialog or an error message, it skips that state and tells you.
 - Dark mode screens are only made when you ask.

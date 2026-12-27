@@ -72,7 +72,7 @@ const write = (t, s) => {
 const section = figma.createSection();
 try {
   const pad = 100, top = 160, cols = 5;
-  section.name = `🟡 ${root.name} · 빠진 상태`;
+  section.name = `🟡 ${root.name} · ${texts(root).some(t => /[가-힣]/.test(t.characters)) ? "빠진 상태" : "Missing states"}`;
   section.fills = [{ type: "SOLID", color: { r: 1, g: 0.87, b: 0.35 } }];
   for (const s of PLAN.states) {
     const src = orig.get(s.from), copy = src.clone(), reg = new Map(), back = new Map();

@@ -93,7 +93,7 @@ const stack = (name, gap) => { const f = figma.createAutoLayout("VERTICAL", { na
 const section = figma.createSection();
 try {
   const pad = 100, top = 160;
-  section.name = `🟡 ${src.name} · 상태 화면`;
+  section.name = `🟡 ${src.name} · ${texts(src).some(t => /[가-힣]/.test(t.characters)) ? "빠진 상태" : "Missing states"}`;
   section.fills = [{ type: "SOLID", color: { r: 1, g: 0.87, b: 0.35 } }];
   for (const [i, s] of PLAN.states.entries()) {
     const copy = src.clone();
@@ -112,7 +112,7 @@ try {
       continue;
     }
     // 숫자만 바꾸고(숫자가 아닌 값이면 단위까지) 글자 모양은 그대로 둔다 (11월 같은 날짜는 건드리지 않는다)
-    const unit = "\\s*(?:건|개|원|명|회|곳|%|$)", num = new RegExp(/\d/.test(s.count) ? `\\d[\\d,.]*(?=${unit})` : `\\d[\\d,.]*${unit}`, "gm");
+    const unit = "\\s*(?:건|개|원|명|회|곳|%|(?!of\\b)[A-Za-z]+|$)", num = new RegExp(/\d/.test(s.count) ? `\\d[\\d,.]*(?=${unit})` : `\\d[\\d,.]*${unit}`, "gm");
     for (const t of nums) for (const m of [...t.characters.matchAll(num)].reverse()) {
       t.insertCharacters(m.index + m[0].length, s.count, "BEFORE");
       t.deleteCharacters(m.index, m.index + m[0].length);

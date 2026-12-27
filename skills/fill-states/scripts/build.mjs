@@ -320,14 +320,16 @@ const pages = menus.filter(m => m.ids.length).map(m => {
   return { m, body, toast, icons, conf, width: all.get(m.base).root.w };
 });
 const opsz = { "Google Sans Flex": "6..144" }; // 글자 크기에 따라 모양이 변하는 글꼴. 확인한 것만 적는다
-if (pages.some(p => /[가-힣]/.test(p.body))) fonts["Noto Sans KR"] ??= new Set(Object.values(fonts).flatMap(w => [...w]));
+// 태그 안의 이름표는 빼고 보이는 글자만 본다
+const ko = pages.some(p => /[가-힣]/.test(p.body.replace(/<[^>]*>/g, "")));
+if (ko) fonts["Noto Sans KR"] ??= new Set(Object.values(fonts).flatMap(w => [...w]));
 const fontLinks = Object.entries(fonts).map(([f, w]) => { const l = [...w].sort(); return `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:${opsz[f] ? "opsz,wght@" + l.map(v => opsz[f] + "," + v).join(";") : "wght@" + l.join(";")}&display=swap`; });
 const okFonts = await Promise.all(fontLinks.map(u => fetch(u).then(r => r.status === 200, () => true)));
 fontLinks.forEach((u, i) => okFonts[i] || warn.push("Google Fonts에 없는 글꼴이라 기본 글꼴로 보임: " + Object.keys(fonts)[i]));
 
 fs.mkdirSync(out, { recursive: true });
 for (const { m, body, toast, icons, conf, width } of pages) fs.writeFileSync(path.join(out, m.file), `<!DOCTYPE html>
-<html lang="ko">
+<html lang="${ko ? "ko" : "en"}">
 <head>
 <meta charset="utf-8">
 <title>${esc(m.name)}</title>
