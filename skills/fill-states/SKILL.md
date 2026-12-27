@@ -1,16 +1,18 @@
 ---
 name: fill-states
-description: Figma 파일에서 빠진 상태를 모두 찾아 같은 무드로 그리고, 확인이 끝나면 눌러보는 웹 프로토타입으로 만든다.
-argument-hint: "[Figma 링크] [만들 상태] [--refresh]"
+description: Find the states missing from a Figma file, draw them in the same style, then build a clickable web prototype.
+argument-hint: "[Figma link] [states to make] [--refresh]"
 disable-model-invocation: true
 ---
 
 입력: $ARGUMENTS
 
+답은 사용자가 쓰는 언어로 한다. 아래 정해진 문장도 그 언어로 옮긴다. 화면에 넣는 문구는 원본 화면의 언어로 쓴다.
+
 ## 입력 확인
 
 입력이 없거나 `figma.com/design/` 링크가 아니면 아래 한 줄만 답하고 끝낸다.
-`사용 예: /fill-states https://www.figma.com/design/파일키/이름?node-id=1-23`
+`Example: /fill-states https://www.figma.com/design/FILE_KEY/NAME?node-id=1-23`
 
 파일 키는 `/design/` 뒤의 값, 노드 ID는 `node-id`의 `-`를 `:`로 바꾼 값이다. `node-id`가 없으면 노드 ID는 빈칸이고 첫 페이지를 본다.
 
